@@ -1,0 +1,144 @@
+version: '3.8'
+# Version of the Docker Compose file format (schema)
+
+services:
+  # Consul (Service Discovery and Configuration)
+  consul:
+    image: hashicorp/consul:1.17
+    container_name: consul-server
+    # Map host ports to container ports (UI on 8500, DNS on 8600)
+    ports:
+      - "8500:8500"
+      - "8600:8600"
+    # Run Consul in development mode with UI enabled and listening on all interfaces
+    command: "agent -dev -ui -client=0.0.0.0"
+    networks:
+      - mesh-network
+    # Health check to ensure the Consul agent is running and has members
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Zipkin (Distributed Tracing System)
+  zipkin:
+    image: openzipkin/zipkin:latest
+    container_name: zipkin-server
+    # Map Zipkin UI port (9411)
+    ports:
+      - "9411:9411"
+    networks:
+      - mesh-network # Defines a private bridge network to enable internal, hostname-based communication between all services
+
+    # Health check to ensure the Zipkin server is accessible
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:9411/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # API Gateway
+  gateway:
+    build: ./gateway
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_ZIPKIN_BASE_URL=http://zipkin:9411
+    depends_on:
+      consul:
+        condition: service_healthy
+      zipkin:
+        condition: service_healthy
+    networks:
+      - mesh-network
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  order-service:
+    build: ./order-service
+    container_name: order-service
+    # Map the order-service port (8081)
+    ports:
+      - "8081:8081"
+    # Environment variables for service discovery (Consul) and tracing (Zipkin)
+    environment:
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_ZIPKIN_BASE_URL=http://zipkin:9411
+    # Ensure Consul and Zipkin are running and healthy before starting the service
+    depends_on:
+      consul:
+        condition: service_healthy
+      zipkin:
+        condition: service_healthy
+    networks:
+      - mesh-network
+    # Health check via Spring Boot Actuator
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:8081/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  payment-service:
+    build: ./payment-service
+    container_name: payment-service
+    # Map the payment-service port (8082)
+    ports:
+      - "8082:8082"
+    # Environment variables for service discovery (Consul) and tracing (Zipkin)
+    environment:
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_ZIPKIN_BASE_URL=http://zipkin:9411
+    # Ensure Consul and Zipkin are running and healthy before starting the service
+    depends_on:
+      consul:
+        condition: service_healthy
+      zipkin:
+        condition: service_healthy
+    networks:
+      - mesh-network
+    # Health check via Spring Boot Actuator
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:8082/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  notification-service:
+    build: ./notification-service
+    container_name: notification-service
+    # Map the notification-service port (8083)
+    ports:
+      - "8083:8083"
+    # Environment variables for service discovery (Consul) and tracing (Zipkin)
+    environment:
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_ZIPKIN_BASE_URL=http://zipkin:9411
+    # Ensure Consul and Zipkin are running and healthy before starting the service
+    depends_on:
+      consul:
+        condition: service_healthy
+      zipkin:
+        condition: service_healthy
+    networks:
+      - mesh-network
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:8083/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  # Define a bridge network for all services to communicate with each other
+  mesh-network:
+    driver: bridge
