@@ -21,12 +21,9 @@ spring:
             - Path=/api/orders/**
           filters:
             - StripPrefix=1
-            - name: RequestRateLimiter
-              args:
-                redis-rate-limiter:
-                  replenishRate: 10
-                  burstCapacity: 10
             - AddRequestHeader=X-Gateway-Request, true
+            - name: JwtAuthentication
+            - name: RateLimiting
             - name: CircuitBreaker
               args:
                 name: orderServiceCircuitBreaker
