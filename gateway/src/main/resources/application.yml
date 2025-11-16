@@ -40,12 +40,6 @@ spring:
               factor: 2
               basedOnPreviousValue: false
 
-  zipkin:
-    base-url: ${SPRING_ZIPKIN_BASE_URL:http://localhost:9411}
-  sleuth:
-    sampler:
-      probability: 1.0
-
 jwt:
   secret: mySecretKey123!@#
   expiration: 86400000
@@ -59,9 +53,16 @@ management:
     health:
       show-details: always
 
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
+  tracing:
+    sampling:
+      probability: 1.0
+
 logging:
   level:
     org.springframework.cloud.gateway: INFO
     com.learning.gateway: INFO
   pattern:
-    level: "%5p [%X{traceId},%X{spanId}]"
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"

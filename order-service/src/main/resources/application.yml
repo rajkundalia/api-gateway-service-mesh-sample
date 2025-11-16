@@ -35,12 +35,6 @@ spring:
       ddl-auto: create-drop
     show-sql: true
 
-  zipkin:
-    base-url: ${SPRING_ZIPKIN_BASE_URL:http://localhost:9411}
-  sleuth:
-    sampler:
-      probability: 1.0
-
 # Circuit breaker configuration for Payment Service calls
 resilience4j:
   circuitbreaker:
@@ -75,9 +69,16 @@ management:
     circuitbreakers:
       enabled: true
 
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
+  tracing:
+    sampling:
+      probability: 1.0
+
 logging:
   level:
     com.learning.order: INFO
     io.github.resilience4j: DEBUG
   pattern:
-    level: "%5p [%X{traceId},%X{spanId}]"
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"

@@ -32,12 +32,6 @@ spring:
       ddl-auto: create-drop
     show-sql: true
 
-  zipkin:
-    base-url: ${SPRING_ZIPKIN_BASE_URL:http://localhost:9411}
-  sleuth:
-    sampler:
-      probability: 1.0
-
 management:
   endpoints:
     web:
@@ -47,8 +41,15 @@ management:
     health:
       show-details: always
 
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
+  tracing:
+    sampling:
+      probability: 1.0
+
 logging:
   level:
     com.learning.notification: INFO
   pattern:
-    level: "%5p [%X{traceId},%X{spanId}]"
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
