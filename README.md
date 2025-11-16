@@ -45,12 +45,17 @@ After services start, set up authorization policies:
    - Source: order-service → Destination: payment-service → **Allow**
    - Source: payment-service → Destination: notification-service → **Allow**
    - Source: order-service → Destination: notification-service → **Deny**
+   
+# Note: In our case, this would not work since without Consul Connect sidecars (Envoy proxies), Intentions aren't enforced. 
+# Services just use Consul for DNS/discovery. I tried to implement this but it was becoming very complex and hence 
+# I handled it at application level.
+   
 
-# Run test scenarios
+# Run test scenarios (includes assertions and colored output)
 ./scripts/test-scenarios.sh
 ```
 
-## 🏗️ Architecture
+## Architecture
 
 ```
 External Client
@@ -59,7 +64,7 @@ External Client
       ↓
 [Order Service :8081] → [Payment Service :8082] → [Notification Service :8083]
       ↑____________________↑_________________________↑
-              Service Mesh (Consul Connect)
+              Service Mesh (Consul Connect) [was supposed to be using Consul but seemed impossible to make it work and now it is (Application-level)]
               - Service Discovery
               - mTLS encryption
               - Load Balancing
@@ -71,15 +76,15 @@ External Client
 - **API Gateway (Port 8080)**: Entry point with JWT authentication and rate limiting
 - **Order Service (Port 8081)**: Creates orders, calls payment service with circuit breaker
 - **Payment Service (Port 8082)**: Processes payments, calls notification service
-- **Notification Service (Port 8083)**: Sends notifications
-- **Consul (Port 8500)**: Service mesh control plane for service discovery and configuration
+- **Notification Service (Port 8083)**: Sends notifications with authorization checks (authorization check was supposed to be using Consul Intentions but could not make it work)
+- **Consul (Port 8500)**: Service registry for service discovery
 - **Zipkin (Port 9411)**: Distributed tracing UI
 
 ## Understanding Control Plane vs Data Plane
 
 ### Control Plane (Consul Server)
 
-**What it does**: Manages service registry, distributes mTLS certificates, enforces authorization policies
+**What it does**: Manages service registry and health monitoring (was also supposed to enforce Authorization policies, but did not work)
 
 **How to explore**:
 ```bash
@@ -87,20 +92,19 @@ External Client
 open http://localhost:8500
 
 # Navigate to Services → See all registered services
-# Navigate to Intentions → See authorization policies
+# Navigate to Intentions → See authorization policies [you can still try this - it would give you a good idea]
 # Check registration logs
 docker logs consul-server
 ```
 
 **Key responsibilities**:
 - Service registration and health checking
-- Certificate management for mTLS
-- Policy enforcement (Consul Intentions)
-- Configuration distribution
+- Service discovery information distribution
+- Configuration management
 
-### Data Plane (Services + Envoy Sidecars)
+### Data Plane (Services)
 
-**What it does**: Handles actual request traffic, performs encryption, makes load balancing decisions
+**What it does**: Handles actual request traffic, implements business logic, performs resilience patterns
 
 **How to explore**:
 ```bash
@@ -113,16 +117,43 @@ curl -X POST http://localhost:8081/orders \
 docker logs order-service
 
 # Look for: "Calling payment-service via service discovery"
-# Payment Service receives decrypted request (app doesn't handle TLS)
 ```
 
 **Key responsibilities**:
-- Request routing and load balancing
-- mTLS encryption/decryption
+- Request routing via service discovery
 - Circuit breaker execution
+- Authorization enforcement
 - Metrics collection
+- Distributed tracing
 
-**Key Insight**: The control plane configures *how* traffic should flow, but the data plane *actually flows* the traffic. Control plane can be temporarily down and requests still work with last-known configuration.
+### Service Authorization
+
+**Implementation**: Application-level authorization using custom headers [Was supposed to use Consul Intentions but it did not seem feasible in local]
+
+**How it works**:
+- Each service identifies itself via `X-Calling-Service` header
+- Notification Service enforces authorization policy:
+  - ✅ payment-service → notification-service (ALLOWED)
+  - ❌ order-service → notification-service (DENIED)
+
+**Note**: This demonstrates the *concept* of service-to-service authorization. In a production service mesh (Istio, Linkerd, Consul Connect with sidecars), these policies would be enforced at the infrastructure level by sidecar proxies using mTLS certificates, not custom headers.
+
+**How to explore**:
+```bash
+# Direct call from Order Service (DENIED)
+curl -X POST http://localhost:8081/orders/test-notification \
+  -H "Content-Type: application/json" \
+  -d '{"message": "test"}'
+# Returns: 403 Forbidden
+
+# Normal flow: Order → Payment → Notification (ALLOWED)
+curl -X POST http://localhost:8081/orders \
+  -H "Content-Type: application/json" \
+  -d '{"item": "laptop", "amount": 999.99}'
+# Returns: 200 OK, order completed
+```
+
+**Key Insight**: The control plane configures *how* services should discover each other; the data plane *actually handles* the traffic and enforces policies.
 
 ## Scenarios to Try
 
@@ -161,7 +192,7 @@ done
 
 ### Scenario 2: Service Mesh Happy Path
 
-**Demonstrates**: Service discovery, mTLS, distributed tracing
+**Demonstrates**: Service discovery, distributed tracing
 
 ```bash
 # Create order (flows through: Order → Payment → Notification)
@@ -202,12 +233,12 @@ curl -X POST http://localhost:8081/orders \
 
 **Key insight**: Circuit breaker prevents cascading failures by failing fast when downstream services are unhealthy.
 
-### Scenario 4: Service Authorization (Consul Intentions)
+### Scenario 4: Service Authorization (was Consul Intentions, but did not seem feasible to implement)
 
-**Demonstrates**: Service-to-service authorization policies
+**Demonstrates**: Service-to-service authorization policies (simulated at application level was originally supposed to be Consul Intentions)
 
 ```bash
-# ❌ Direct Order → Notification (DENIED by Consul Intention)
+# ❌ Direct Order → Notification (DENIED with 403)
 curl -X POST http://localhost:8081/orders/test-notification \
   -H "Content-Type: application/json" \
   -d '{"message": "test"}'
@@ -219,12 +250,17 @@ curl -X POST http://localhost:8081/orders \
 ```
 
 **What to observe**:
-- **Consul UI Intentions**: Shows `order-service → notification-service` = DENY
-- **Consul UI Intentions**: Shows `payment-service → notification-service` = ALLOW
-- Order service logs: Connection to Notification denied
-- Payment service logs: Connection to Notification allowed
+- Order service logs: Direct notification call rejected with 403
+- Notification service logs: "Direct call from order-service DENIED"
+- Payment service logs: Notification call succeeds
+- Response: Order → Notification returns "Access Denied by Authorization Policy"
 
-**Key insight**: Service mesh enforces service-to-service authorization at the infrastructure level, not in application code.
+**Key insight**: Service meshes enforce "who can talk to whom" at the infrastructure level. This demo simulates that concept using custom headers. In production with Consul Connect, Istio, or Linkerd, authorization would be enforced by sidecar proxies using mTLS certificate-based identity, making it impossible for services to bypass these policies.
+
+**Authorization Policy**:
+- order-service → payment-service: ✅ ALLOW
+- payment-service → notification-service: ✅ ALLOW
+- order-service → notification-service: ❌ DENY
 
 ### Scenario 5: Distributed Tracing
 
@@ -269,13 +305,18 @@ open http://localhost:9411
 | Feature | Description | Location |
 |---------|-------------|----------|
 | ✅ Service Discovery | Dynamic service lookup via Consul | `OrderService.java` |
-| ✅ Service-to-Service mTLS | Automatic encryption (no code) | Consul Connect |
-| ✅ Service Authorization | Consul Intentions policies | Consul UI |
+| ✅ Service Authorization | Application-level policy (simulates mesh) | `NotificationController.java` |
 | ✅ Client-Side Load Balancing | Distribute calls across instances | Service discovery |
 | ✅ Circuit Breakers | Prevent cascading failures | `@CircuitBreaker` annotation |
 | ✅ Retry Logic | Automatic retries on failures | `@Retry` annotation |
 | ✅ Health Checks | Monitor service health | `/actuator/health` |
 | ✅ Distributed Tracing | Request flow visibility | Spring Cloud Sleuth + Zipkin |
+
+**Note on Service Authorization**: This implementation uses application-level checks to demonstrate the concept. Production service meshes (Istio, Linkerd, Consul Connect) enforce authorization at the infrastructure level using:
+- mTLS certificate-based service identity
+- Sidecar proxies (Envoy) that intercept all traffic
+- Cryptographic proof of caller identity
+- No application code changes required
 
 ### Architectural Difference
 
@@ -292,67 +333,6 @@ open http://localhost:9411
 - Distributed across all services
 
 **They complement each other**: Gateway secures the edge, mesh secures the interior.
-
-## Key Files to Explore
-
-```
-gateway/src/main/resources/application.yml
-  → See routing rules, JWT config, rate limiting
-
-gateway/src/main/java/.../JwtAuthenticationFilter.java
-  → See JWT validation logic
-
-order-service/src/main/java/.../OrderService.java
-  → See circuit breaker annotations, service discovery calls
-
-order-service/src/main/resources/application.yml
-  → See Consul registration, Resilience4j config
-
-docker-compose.yml
-  → See Consul and Zipkin configuration
-
-scripts/test-scenarios.sh
-  → All test scenarios in one script
-```
-
-## Configuration Details
-
-### Consul Service Registration
-
-Each service automatically registers with Consul on startup:
-
-```yaml
-spring:
-  cloud:
-    consul:
-      discovery:
-        enabled: true
-        health-check-path: /actuator/health
-        health-check-interval: 10s
-```
-
-### Circuit Breaker Configuration
-
-```yaml
-resilience4j:
-  circuitbreaker:
-    instances:
-      payment:
-        slidingWindowSize: 10          # Look at last 10 calls
-        failureRateThreshold: 50       # Open if 50% fail
-        waitDurationInOpenState: 10000 # Wait 10s before half-open
-```
-
-### Distributed Tracing
-
-```yaml
-spring:
-  zipkin:
-    base-url: http://zipkin:9411
-  sleuth:
-    sampler:
-      probability: 1.0  # Trace 100% of requests (for demo)
-```
 
 ## Troubleshooting
 
@@ -371,18 +351,18 @@ docker-compose restart order-service
 
 ### JWT authentication failing
 ```bash
-# Regenerate token
+# Test token generation directly
 ./scripts/generate-jwt.sh
 
 # Verify token format (should have 3 parts separated by dots)
+TOKEN=$(./scripts/generate-jwt.sh)
 echo $TOKEN | tr '.' '\n' | wc -l  # Should output 3
-```
 
-### Circuit breaker not opening
-```bash
-# Ensure you've triggered enough failures (at least 5 out of 10)
-# Check circuit breaker state
-curl http://localhost:8081/actuator/health | jq '.components.circuitBreakers'
+# Use token in request
+curl -X POST http://localhost:8080/api/orders \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"item": "test", "amount": 10}'
 ```
 
 ### Consul UI not accessible
@@ -392,6 +372,9 @@ docker-compose logs consul
 
 # Check if Consul is healthy
 curl http://localhost:8500/v1/status/leader
+
+# Verify Consul container is running
+docker-compose ps consul
 ```
 
 ### Services not discovering each other
@@ -401,6 +384,38 @@ curl http://localhost:8500/v1/catalog/services
 
 # Check specific service instances
 curl http://localhost:8500/v1/catalog/service/payment-service
+
+# Check service logs for registration
+docker-compose logs order-service | grep -i consul
+```
+
+### Gateway returns 500 error
+```bash
+# Check gateway logs
+docker-compose logs gateway | tail -50
+
+# Verify order-service is registered and healthy
+curl http://localhost:8500/v1/health/service/order-service
+
+# Test direct call to order service (bypass gateway)
+curl -X POST http://localhost:8081/orders \
+  -H "Content-Type: application/json" \
+  -d '{"item": "test", "amount": 10}'
+```
+
+### Zipkin not showing traces
+```bash
+# Check if Zipkin is running
+curl http://localhost:9411/api/v2/services
+
+# Check service logs for Zipkin connection
+docker-compose logs order-service | grep -i zipkin
+
+# Verify sleuth configuration
+cat order-service/src/main/resources/application.yml | grep -A 5 sleuth
+
+# Check if spans are being created
+docker-compose logs order-service | grep -i span
 ```
 
 ## Testing Tips
@@ -411,6 +426,8 @@ curl http://localhost:8500/v1/catalog/service/payment-service
 # Order Service
 open http://localhost:8081/h2-console
 # JDBC URL: jdbc:h2:mem:orderdb
+# Username: sa
+# Password: (leave empty)
 
 # Payment Service
 open http://localhost:8082/h2-console
@@ -432,6 +449,9 @@ docker-compose logs -f order-service
 
 # Multiple services
 docker-compose logs -f order-service payment-service
+
+# Filter logs
+docker-compose logs order-service | grep -i "circuit"
 ```
 
 ### Check Circuit Breaker Metrics
@@ -442,6 +462,33 @@ curl http://localhost:8081/actuator/circuitbreakers | jq
 
 # Get detailed health including circuit breakers
 curl http://localhost:8081/actuator/health | jq
+
+# Check all actuator endpoints
+curl http://localhost:8081/actuator | jq
+```
+
+### Manual Testing Commands
+
+```bash
+# Test each service individually
+curl http://localhost:8081/actuator/health
+curl http://localhost:8082/actuator/health
+curl http://localhost:8083/actuator/health
+
+# Create order directly (bypass gateway)
+curl -X POST http://localhost:8081/orders \
+  -H "Content-Type: application/json" \
+  -d '{"item": "direct-test", "amount": 50}'
+
+# Test payment failure endpoint
+curl -X POST http://localhost:8082/payments/fail \
+  -H "Content-Type: application/json" \
+  -d '{"orderId": "test", "amount": 100}'
+
+# Test authorization denial
+curl -X POST http://localhost:8081/orders/test-notification \
+  -H "Content-Type: application/json" \
+  -d '{"message": "should be denied"}'
 ```
 
 ## Cleanup
@@ -455,15 +502,19 @@ docker-compose down -v
 
 # Remove built artifacts
 mvn clean
+
+# Remove all Docker images for this project
+docker-compose down --rmi all
 ```
 
 ## Learning Resources
 
 - [Spring Cloud Gateway Documentation](https://spring.io/projects/spring-cloud-gateway)
-- [Consul Connect Documentation](https://www.consul.io/docs/connect)
+- [Consul Service Discovery](https://www.consul.io/docs/discovery)
 - [Resilience4j Documentation](https://resilience4j.readme.io/)
 - [Spring Cloud Sleuth Documentation](https://spring.io/projects/spring-cloud-sleuth)
 - [Zipkin Documentation](https://zipkin.io/)
+- [Service Mesh Patterns](https://www.nginx.com/blog/what-is-a-service-mesh/)
 
 ## Notes
 
@@ -473,3 +524,4 @@ mvn clean
 - H2 database (use PostgreSQL/MySQL in production)
 - No TLS on gateway (add HTTPS in production)
 - Simplified error handling (add comprehensive error handling in production)
+- Service authorization uses headers (use mTLS with service mesh sidecars in production)

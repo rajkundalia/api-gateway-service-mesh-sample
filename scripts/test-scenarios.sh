@@ -243,11 +243,11 @@ print_success "Circuit breaker should now be in HALF_OPEN state"
 echo ""
 
 # ============================================
-# Scenario 4: Service Authorization (Consul Intentions read Application Level since Consul Setup is too difficult for local)
+# Scenario 4: Service Authorization (Consul Intentions - Actually it is Application Level since Consul Setup is too difficult for local)
 # ============================================
-print_header "Scenario 4: Consul Intentions (Service Authorization)"
+print_header "Scenario 4: Consul Intentions (Service Authorization) [Actually it is Application Level since Consul Setup is too difficult for local]"
 
-print_info "Test 4.1: Order → Notification direct call (should be DENIED)"
+print_info "Test 4.1: Order → Notification direct call (should be DENIED with 403)"
 response=$(curl -s -w "\n%{http_code}" -X POST http://localhost:8081/orders/test-notification \
   -H "Content-Type: application/json" \
   -d '{"message": "test"}')
