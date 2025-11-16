@@ -24,14 +24,14 @@ import java.nio.charset.StandardCharsets;
  * This demonstrates edge security - authenticating users at the gateway level
  */
 @Component
-public class JwtAuthenticationFilter extends AbstractGatewayFilterFactory<JwtAuthenticationFilter.Config> {
+public class JwtAuthenticationGatewayFilterFactory extends AbstractGatewayFilterFactory<JwtAuthenticationGatewayFilterFactory.Config> {
 
-    private static final Logger logger = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
+    private static final Logger logger = LoggerFactory.getLogger(JwtAuthenticationGatewayFilterFactory.class);
 
     @Value("${jwt.secret}")
     private String jwtSecret;
 
-    public JwtAuthenticationFilter() {
+    public JwtAuthenticationGatewayFilterFactory() {
         super(Config.class);
     }
 

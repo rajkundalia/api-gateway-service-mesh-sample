@@ -43,6 +43,8 @@ public class RateLimitingGatewayFilterFactory extends AbstractGatewayFilterFacto
     @Override
     public GatewayFilter apply(Config config) {
         return (exchange, chain) -> {
+            // Note: In a real-world scenario, getting the IP might be more complex
+            // if you are behind a load balancer (e.g., checking X-Forwarded-For header)
             String clientIp = exchange.getRequest().getRemoteAddress().getAddress().getHostAddress();
 
             RateLimitInfo info = rateLimitMap.computeIfAbsent(clientIp, k -> new RateLimitInfo());
@@ -59,6 +61,7 @@ public class RateLimitingGatewayFilterFactory extends AbstractGatewayFilterFacto
     }
 
     private static class RateLimitInfo {
+        // These should ideally be in the Config class and passed in via YAML
         private static final int MAX_REQUESTS = 10;
         private static final long WINDOW_MS = 60000; // 1 minute
 
@@ -74,6 +77,7 @@ public class RateLimitingGatewayFilterFactory extends AbstractGatewayFilterFacto
             long now = Instant.now().toEpochMilli();
 
             if (now - windowStart > WINDOW_MS) {
+                // Reset window
                 windowStart = now;
                 requestCount = 0;
             }
@@ -93,5 +97,9 @@ public class RateLimitingGatewayFilterFactory extends AbstractGatewayFilterFacto
      * in the RateLimitInfo class and cannot be configured per route via YAML/properties.
      */
     public static class Config {
+        // You could add fields here like:
+        // private int maxRequests;
+        // private long windowMs;
+        // ... and then use them in the apply() method.
     }
 }
