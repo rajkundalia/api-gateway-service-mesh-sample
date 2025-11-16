@@ -29,6 +29,7 @@ docker-compose up -d
 # Wait for services to be healthy (30-60 seconds)
 docker-compose ps
 
+# Please note that if you're using Windows Laptop - I am sure you can use some way to run the shell scripts.
 # Generate JWT token
 chmod +x scripts/*.sh
 ./scripts/generate-jwt.sh
@@ -44,12 +45,6 @@ After services start, set up authorization policies:
    - Source: order-service → Destination: payment-service → **Allow**
    - Source: payment-service → Destination: notification-service → **Allow**
    - Source: order-service → Destination: notification-service → **Deny**
-   
- OR
- 
-consul intention create -allow order-service payment-service
-consul intention create -allow payment-service notification-service
-consul intention create -deny order-service notification-service  
 
 # Run test scenarios
 ./scripts/test-scenarios.sh

@@ -132,6 +132,9 @@ public class OrderService {
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        // Add calling service identifier for authorization check
+        headers.set("X-Calling-Service", "order-service");
+
         HttpEntity<NotificationRequest> entity = new HttpEntity<>(request, headers);
 
         restTemplate.postForObject(notificationUrl, entity, NotificationResponse.class);

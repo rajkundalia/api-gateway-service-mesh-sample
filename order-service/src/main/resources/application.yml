@@ -42,6 +42,7 @@ resilience4j:
       payment:
         slidingWindowSize: 10
         failureRateThreshold: 50
+        minimumNumberOfCalls: 5
         waitDurationInOpenState: 10000
         permittedNumberOfCallsInHalfOpenState: 3
         automaticTransitionFromOpenToHalfOpenEnabled: true

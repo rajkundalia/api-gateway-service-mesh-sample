@@ -55,7 +55,7 @@ public class PaymentService {
 
     /**
      * Call Notification Service using Consul service discovery
-     * This call is ALLOWED by Consul Intentions
+     * This call is ALLOWED by authorization policy
      */
     private void callNotificationService(String message) {
         List<ServiceInstance> instances = discoveryClient.getInstances("notification-service");
@@ -74,6 +74,9 @@ public class PaymentService {
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        // Add calling service identifier for authorization check
+        headers.set("X-Calling-Service", "payment-service");
+
         HttpEntity<NotificationRequest> entity = new HttpEntity<>(notificationRequest, headers);
 
         restTemplate.postForObject(notificationUrl, entity, NotificationResponse.class);
