@@ -111,7 +111,7 @@ echo ""
 
 # Generate JWT token
 print_info "Generating JWT token..."
-TOKEN=$(./scripts/generate-jwt.sh 2>&1)
+TOKEN=$(./generate-jwt.sh)
 echo "DEBUG: Token length: ${#TOKEN}" >&2
 
 if [ -z "$TOKEN" ]; then

@@ -41,7 +41,7 @@ spring:
               basedOnPreviousValue: false
 
 jwt:
-  secret: mySecretKey123!@#
+  secret: aVduZlVlK25yRHdCckpUeWJ3U3hQblZGVkZ6N0tHcDQ=
   expiration: 86400000
 
 management:

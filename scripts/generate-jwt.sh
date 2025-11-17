@@ -3,7 +3,7 @@
 # JWT Generation Script
 # Generates a JWT token for testing API Gateway authentication
 
-SECRET="mySecretKey123!@#"
+SECRET="aVduZlVlK25yRHdCckpUeWJ3U3hQblZGVkZ6N0tHcDQ="
 HEADER='{"alg":"HS256","typ":"JWT"}'
 PAYLOAD='{"sub":"user123","role":"customer","iat":1609459200,"exp":9999999999}'
 
