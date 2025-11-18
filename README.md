@@ -78,7 +78,9 @@ External Client
 - **Payment Service (Port 8082)**: Processes payments, calls notification service
 - **Notification Service (Port 8083)**: Sends notifications with authorization checks (authorization check was supposed to be using Consul Intentions but could not make it work)
 - **Consul (Port 8500)**: Service registry for service discovery
+![img_1.png](img_1.png)
 - **Zipkin (Port 9411)**: Distributed tracing UI
+![img.png](img.png)
 
 ## Understanding Control Plane vs Data Plane
 
@@ -288,7 +290,7 @@ open http://localhost:9411
 - **Service logs**: Same trace ID propagated across all services
 - **Dependencies**: Visual service topology in Zipkin
 
-## 🔑 Key Concepts Demonstrated
+## Key Concepts Demonstrated
 
 ### API Gateway Responsibilities
 
