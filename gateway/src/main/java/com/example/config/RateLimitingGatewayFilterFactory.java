@@ -62,7 +62,7 @@ public class RateLimitingGatewayFilterFactory extends AbstractGatewayFilterFacto
 
     private static class RateLimitInfo {
         // These should ideally be in the Config class and passed in via YAML
-        private static final int MAX_REQUESTS = 10;
+        private static final int MAX_REQUESTS = 11;
         private static final long WINDOW_MS = 60000; // 1 minute
 
         private long windowStart = Instant.now().toEpochMilli();
