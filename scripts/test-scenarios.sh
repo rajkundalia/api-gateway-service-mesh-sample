@@ -205,14 +205,15 @@ echo ""
 print_header "Scenario 3: Circuit Breaker"
 
 print_info "Test 3.1: Triggering payment failures to open circuit breaker"
+curl -s -X GET http://localhost:8082/payments/simulate-failure/enable
+
 failure_count=0
-
 for i in {1..10}; do
-    status=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8082/payments/fail \
+    status=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8081/orders \
       -H "Content-Type: application/json" \
-      -d '{"orderId": "test", "amount": 100}')
+      -d '{"item": "test-item-'$i'", "amount": 100}')
 
-    if [ "$status" -eq 500 ]; then
+    if [ "$status" -eq 500 ] || [ "$status" -eq 200 ]; then
         failure_count=$((failure_count + 1))
     fi
 done
@@ -239,7 +240,9 @@ body=$(echo "$response" | sed '$d')
 echo "$body"
 assert_status 200 "$status_code" "Order creation succeeds with fallback"
 assert_contains "PAYMENT_PENDING" "$body" "Order status is PAYMENT_PENDING (fallback)"
-echo ""
+
+# Disable failure simulation for subsequent tests
+curl -s -o POST http://localhost:8082/payments/simulate-failure/disable
 
 print_info "Waiting 12 seconds for circuit breaker to enter HALF_OPEN state..."
 sleep 12

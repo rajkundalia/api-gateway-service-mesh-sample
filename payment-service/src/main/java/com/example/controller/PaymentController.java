@@ -54,4 +54,24 @@ public class PaymentController {
     public ResponseEntity<String> health() {
         return ResponseEntity.ok("Payment Service is healthy");
     }
+
+    /**
+     * Enable failure simulation for circuit breaker testing
+     */
+    @GetMapping("/simulate-failure/enable")
+    public ResponseEntity<String> enableFailureSimulation() {
+        logger.warn("Enabling payment failure simulation");
+        paymentService.enableFailureSimulation();
+        return ResponseEntity.ok("Failure simulation enabled");
+    }
+
+    /**
+     * Disable failure simulation
+     */
+    @GetMapping("/simulate-failure/disable")
+    public ResponseEntity<String> disableFailureSimulation() {
+        logger.info("Disabling payment failure simulation");
+        paymentService.disableFailureSimulation();
+        return ResponseEntity.ok("Failure simulation disabled");
+    }
 }

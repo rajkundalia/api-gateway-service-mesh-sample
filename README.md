@@ -29,6 +29,9 @@ docker-compose up -d
 # Wait for services to be healthy (30-60 seconds)
 docker-compose ps
 
+# IMPORTANT: Wait additional 30 seconds for service discovery to complete
+sleep 30
+
 # Please note that if you're using Windows Laptop - I am sure you can use some way to run the shell scripts.
 # Generate JWT token
 chmod +x scripts/*.sh
@@ -214,26 +217,41 @@ curl -X POST http://localhost:8081/orders \
 **Demonstrates**: Resilience4j circuit breaker protecting against cascading failures
 
 ```bash
+# Enable failure simulation mode
+curl -X GET http://localhost:8082/payments/simulate-failure/enable
+
 # Trigger failures to open circuit breaker
 for i in {1..10}; do
-  curl -X POST http://localhost:8082/payments/fail \
+  curl -X POST http://localhost:8081/orders \
     -H "Content-Type: application/json" \
-    -d '{"orderId": "test", "amount": 100}'
+    -d '{"item": "test-item-'$i'", "amount": 100}'
 done
+
+# Wait 2 seconds for circuit breaker to open
+sleep 2
 
 # Now create order (circuit is OPEN, uses fallback)
 curl -X POST http://localhost:8081/orders \
   -H "Content-Type: application/json" \
   -d '{"item": "laptop", "amount": 999.99}'
+
+# Disable failure simulation
+curl -X POST http://localhost:8082/payments/simulate-failure/disable
+
+# Wait 12 seconds for HALF_OPEN state
+sleep 12
 ```
 
 **What to observe**:
+- Payment service logs: Failure simulation enabled
+- Order service logs: Multiple payment failures occurring
 - Order service logs: "Circuit breaker OPEN - using fallback"
 - Order created with status `PAYMENT_PENDING` (fallback response)
 - Payment service NOT called (circuit is open)
-- After 10 seconds, circuit enters `HALF_OPEN` state (try another request)
+- After 12 seconds, circuit enters `HALF_OPEN` state
+- After disabling simulation, subsequent requests succeed
 
-**Key insight**: Circuit breaker prevents cascading failures by failing fast when downstream services are unhealthy.
+**Key insight**: Circuit breaker prevents cascading failures by failing fast when downstream services are unhealthy. The failure simulation mode allows testing circuit breaker behavior without actually breaking the service.
 
 ### Scenario 4: Service Authorization (was Consul Intentions, but did not seem feasible to implement)
 

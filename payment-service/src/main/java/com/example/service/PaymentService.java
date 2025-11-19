@@ -25,6 +25,8 @@ public class PaymentService {
 
     private static final Logger logger = LoggerFactory.getLogger(PaymentService.class);
 
+    private volatile boolean simulateFailure = false;
+
     @Autowired
     private PaymentRepository paymentRepository;
 
@@ -35,6 +37,12 @@ public class PaymentService {
     private DiscoveryClient discoveryClient;
 
     public PaymentResponse processPayment(PaymentRequest request) {
+
+        if (simulateFailure) {
+            logger.error("Simulating payment failure for circuit breaker testing");
+            throw new RuntimeException("Simulated payment failure");
+        }
+
         String paymentId = UUID.randomUUID().toString();
 
         // Save payment record
@@ -81,5 +89,15 @@ public class PaymentService {
 
         restTemplate.postForObject(notificationUrl, entity, NotificationResponse.class);
         logger.info("Notification sent successfully");
+    }
+
+    public void enableFailureSimulation() {
+        this.simulateFailure = true;
+        logger.warn("Payment failure simulation ENABLED");
+    }
+
+    public void disableFailureSimulation() {
+        this.simulateFailure = false;
+        logger.info("Payment failure simulation DISABLED");
     }
 }
