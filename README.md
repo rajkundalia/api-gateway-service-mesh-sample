@@ -5,7 +5,8 @@ This repository demonstrates the key differences between **API Gateway** and **S
 ## What You'll Learn
 
 - **API Gateway**: User authentication (JWT), rate limiting, centralized routing, edge security
-- **Service Mesh**: Service discovery, mTLS encryption, service-to-service authorization, circuit breakers, distributed tracing
+- **Service Mesh**: Service discovery, mTLS encryption [not implemented], circuit breakers, distributed tracing
+**Note**: Actual Service Mesh was too difficult to implement in local, however in Consul page you can see what can be done; not that I did not try it, but it went above the scope of my learning exercise.
 
 ## Prerequisites
 
@@ -39,7 +40,7 @@ chmod +x scripts/*.sh
 
 ## Configure Consul Intentions
 
-After services start, set up authorization policies:
+After services start, set up authorization policies (would not work, but you can perform the exercise):
 
 1. Open Consul UI: http://localhost:8500
 2. Go to "Intentions" tab
